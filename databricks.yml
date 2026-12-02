@@ -1,0 +1,80 @@
+# Databricks Asset Bundle: deploys the pkprices wheel and the weekly lakehouse job.
+#   databricks bundle deploy --var storage_account=<name>
+#   databricks bundle run lakehouse
+bundle:
+  name: pk-price-pipeline
+
+variables:
+  storage_account:
+    description: ADLS Gen2 account with containers `raw` and `lake` (Bicep output storageAccount)
+  node_type:
+    description: VM size for the single-node job cluster (4 vCPU fits the Azure for Students quota)
+    default: Standard_DS3_v2
+  secret_scope:
+    description: Databricks secret scope holding the storage key as `storage-key`
+    default: pkprices
+
+artifacts:
+  pkprices_wheel:
+    type: whl
+    path: .
+    build: python -m pip wheel --no-deps -w dist .
+
+resources:
+  jobs:
+    lakehouse:
+      name: pkprices-lakehouse
+      description: Weekly raw -> bronze -> silver -> gold (Delta Lake) for PBS prices and SBP FX rates.
+      # GitHub Actions uploads new raw files on Saturday 06:00 UTC; this runs two hours later.
+      schedule:
+        quartz_cron_expression: "0 0 8 ? * SAT"
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      max_concurrent_runs: 1
+      timeout_seconds: 3600
+      job_clusters:
+        - job_cluster_key: single_node
+          new_cluster:
+            spark_version: 15.4.x-scala2.12   # LTS: Spark 3.5, Python 3.11, Delta 3.2
+            node_type_id: ${var.node_type}
+            num_workers: 0
+            data_security_mode: SINGLE_USER
+            single_user_name: ${workspace.current_user.userName}
+            spark_conf:
+              spark.master: "local[*, 4]"
+              spark.databricks.cluster.profile: singleNode
+              fs.azure.account.key.${var.storage_account}.dfs.core.windows.net: "{{secrets/${var.secret_scope}/storage-key}}"
+            custom_tags:
+              ResourceClass: SingleNode
+              project: pk-price-pipeline
+      tasks:
+        - task_key: bronze
+          job_cluster_key: single_node
+          python_wheel_task:
+            package_name: pkprices
+            entry_point: pkprices-lakehouse
+            parameters: ["bronze", "--storage-account", "${var.storage_account}"]
+          libraries:
+            - whl: ./dist/*.whl
+        - task_key: silver
+          depends_on: [{ task_key: bronze }]
+          job_cluster_key: single_node
+          python_wheel_task:
+            package_name: pkprices
+            entry_point: pkprices-lakehouse
+            parameters: ["silver", "--storage-account", "${var.storage_account}"]
+          libraries:
+            - whl: ./dist/*.whl
+        - task_key: gold
+          depends_on: [{ task_key: silver }]
+          job_cluster_key: single_node
+          python_wheel_task:
+            package_name: pkprices
+            entry_point: pkprices-lakehouse
+            parameters: ["gold", "--storage-account", "${var.storage_account}"]
+          libraries:
+            - whl: ./dist/*.whl
+
+targets:
+  prod:
+    default: true

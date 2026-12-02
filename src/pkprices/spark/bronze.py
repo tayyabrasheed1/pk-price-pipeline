@@ -48,11 +48,26 @@ SOURCES = {  # kind -> (raw sub-folder, file glob, parser, output table, schema)
 }
 
 
+def _py(v):
+    """One pandas/numpy value -> plain Python value Spark accepts; NaN/NaT -> None."""
+    if v is None:
+        return None
+    try:
+        if pd.isna(v):
+            return None
+    except (TypeError, ValueError):
+        pass
+    if isinstance(v, pd.Timestamp):
+        return v.to_pydatetime()
+    if hasattr(v, "item"):  # numpy scalar
+        return v.item()
+    return v
+
+
 def _rows(df: pd.DataFrame, schema: StructType) -> list[tuple]:
     """pandas -> plain Python tuples in schema order; NaN becomes NULL (Spark would keep NaN)."""
     cols = [f.name for f in schema.fields]
-    clean = df[cols].astype(object).where(pd.notna(df[cols]), None)
-    return [tuple(r) for r in clean.itertuples(index=False, name=None)]
+    return [tuple(_py(v) for v in r) for r in df[cols].itertuples(index=False, name=None)]
 
 
 def _list_files(spark: SparkSession, folder: str, glob: str) -> pd.DataFrame:

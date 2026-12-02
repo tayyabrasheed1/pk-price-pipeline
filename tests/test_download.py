@@ -43,3 +43,15 @@ def test_fetch_rejects_html_error_page(tmp_path, monkeypatch):
             dl.fetch("https://x.test/Annex.xlsx", tmp_path, http, tmp_path / "m.csv")
     assert not (tmp_path / "Annex.xlsx").exists()
     assert not (tmp_path / "m.csv").exists()
+
+
+def test_azure_upload_skips_existing(tmp_path):
+    from pkprices.azure_upload import files_to_upload
+    (tmp_path / "pbs_spi").mkdir()
+    (tmp_path / "sbp_fx").mkdir()
+    (tmp_path / "pbs_spi" / "Annex_12.11.2026.xlsx").write_bytes(b"x")
+    (tmp_path / "pbs_spi" / "3.-SPI-Report-12.11.2026.xlsx").write_bytes(b"x")  # not an Annex
+    (tmp_path / "sbp_fx" / "a.pdf").write_bytes(b"x")
+    (tmp_path / "sbp_fx" / "_index.json").write_bytes(b"x")  # not a PDF
+    todo = files_to_upload(tmp_path, existing={"sbp_fx/a.pdf"})
+    assert [name for _, name in todo] == ["pbs_spi/Annex_12.11.2026.xlsx"]
