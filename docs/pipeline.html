@@ -141,7 +141,7 @@
 
   <div class="orch">
     <div class="box">
-      <h3>Orchestration: one command, <code>python scripts/run_all.py</code></h3>
+      <h3>Orchestration: GitHub Actions every Saturday 06:00 UTC runs <code>python scripts/run_all.py</code></h3>
       <div class="steps">
         <div class="step"><code>pkprices.discover --download</code><small>find &amp; fetch new files</small></div>
         <span class="chev">›</span>
@@ -149,9 +149,11 @@
         <span class="chev">›</span>
         <div class="step"><code>dbt build</code><small>models + 24 data tests</small></div>
         <span class="chev">›</span>
-        <div class="step"><code>streamlit run app/dashboard.py</code><small>read-only dashboard</small></div>
+        <div class="step"><code>pkprices.publish</code><small>Parquet snapshot, committed</small></div>
+        <span class="chev">›</span>
+        <div class="step"><code>Streamlit Cloud</code><small>redeploys with fresh data</small></div>
       </div>
-      <p class="foot" style="margin:12px 0 0">Each step exits non-zero on failure, so the chain stops at the first broken stage. <code>--offline</code> skips the network. CI (GitHub Actions) runs 27 pytest tests on every push, fixtures only.</p>
+      <p class="foot" style="margin:12px 0 0">Raw files and the DB persist in the Actions cache, so nothing is downloaded twice. Each step exits non-zero on failure, so the chain stops at the first broken stage. <code>--offline</code> skips the network. CI (GitHub Actions) runs 27 pytest tests on every push, fixtures only.</p>
     </div>
     <div class="box">
       <h3>Data-quality rules</h3>
