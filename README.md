@@ -161,6 +161,8 @@ the local DuckDB pipeline exactly:
 
 ![Databricks job run: bronze, silver and gold tasks all succeeded in 6m 39s](docs/img/databricks-job.png)
 
+<img src="docs/img/databricks-gold-output.png" alt="Gold task output: 17 cities, 51 items, 3,060 mart rows, 8 data-quality checks passed" width="420">
+
 What the run left in ADLS (listed with `az storage fs`). Every table is a Delta folder with a `_delta_log/`:
 
 ```
