@@ -14,3 +14,12 @@ def test_publish_writes_one_parquet_per_table(tmp_path):
     assert sorted(files) == sorted(f"{s}__{t}.parquet" for s, t in publish.TABLES)
     with duckdb.connect() as con:
         assert con.execute(f"SELECT x FROM '{(out / files[0]).as_posix()}'").fetchall() == [(1,)]
+
+
+def test_city_seed_copies_are_identical():
+    """dbt seed and the copy packaged for the Spark jobs must not drift apart."""
+    from pathlib import Path
+    root = Path(__file__).parents[1]
+    a = (root / "dbt_project/seeds/city_province.csv").read_text(encoding="utf-8").strip().splitlines()
+    b = (root / "src/pkprices/spark/city_province.csv").read_text(encoding="utf-8").strip().splitlines()
+    assert a == b

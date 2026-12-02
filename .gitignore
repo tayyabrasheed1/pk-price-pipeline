@@ -1,4 +1,4 @@
-.venv/
+.venv*/
 data/raw/
 *.duckdb
 *.duckdb.wal
@@ -10,3 +10,6 @@ dbt_project/.user.yml
 .pytest_cache/
 .env
 data/parquet/
+dist/
+build/
+.databricks/

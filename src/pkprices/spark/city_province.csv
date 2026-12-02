@@ -1,0 +1,18 @@
+city_code,city,province,lat,lon
+01,Islamabad,Islamabad Capital Territory,33.6844,73.0479
+02,Rawalpindi,Punjab,33.5651,73.0169
+03,Gujranwala,Punjab,32.1877,74.1945
+04,Sialkot,Punjab,32.4945,74.5229
+05,Lahore,Punjab,31.5204,74.3587
+06,Faisalabad,Punjab,31.4504,73.1350
+07,Sargodha,Punjab,32.0740,72.6861
+08,Multan,Punjab,30.1575,71.5249
+09,Bahawalpur,Punjab,29.3544,71.6911
+10,Karachi,Sindh,24.8607,67.0011
+11,Hyderabad,Sindh,25.3960,68.3578
+12,Sukkur,Sindh,27.7052,68.8574
+13,Larkana,Sindh,27.5570,68.2264
+14,Peshawar,Khyber Pakhtunkhwa,34.0151,71.5249
+15,Bannu,Khyber Pakhtunkhwa,32.9889,70.6056
+16,Quetta,Balochistan,30.1798,66.9750
+17,Khuzdar,Balochistan,27.8000,66.6167

@@ -4,9 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pkprices"
-version = "0.1.0"
+version = "0.2.0"
 description = "Pakistan weekly price (PBS SPI) and SBP exchange-rate data pipeline"
 requires-python = ">=3.11"
+# Core: what the parsers and the local loader need. Kept lean because the same wheel is
+# installed on the Databricks job cluster.
 dependencies = [
     "httpx",
     "pandas",
@@ -14,15 +16,24 @@ dependencies = [
     "pdfplumber",
     "pydantic",
     "duckdb",
-    "streamlit",
-    "plotly",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "dbt-duckdb"]
+dashboard = ["streamlit", "plotly"]
+dev = ["pytest", "dbt-duckdb", "streamlit", "plotly"]
+# Spark/Delta for the Azure Databricks lakehouse jobs (provided by the Databricks runtime;
+# installed only to run the Spark tests in CI). Versions match Databricks Runtime 15.4 LTS.
+spark = ["pyspark==3.5.5", "delta-spark==3.2.1", "pyarrow"]
+azure = ["azure-identity", "azure-storage-blob"]
+
+[project.scripts]
+pkprices-lakehouse = "pkprices.spark.jobs:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"pkprices.spark" = ["*.csv"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

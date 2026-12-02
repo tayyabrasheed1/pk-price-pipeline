@@ -15,3 +15,23 @@ jobs:
         run: python -m pip install -e ".[dev]"
       - name: Run tests (fixtures only, no network)
         run: python -m pytest -q
+
+  spark:
+    name: spark lakehouse (PySpark + Delta)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install
+        run: python -m pip install -e ".[dev,spark]"
+      - name: Run Spark tests
+        run: python -m pytest -q tests/test_spark_lakehouse.py -rs
+      - name: Build the wheel deployed to Databricks
+        run: python -m pip wheel --no-deps -w dist . && ls -l dist
