@@ -159,6 +159,17 @@ the local DuckDB pipeline exactly:
 | Silver | 52,020 price rows, 600 FX rows, 0 quarantined |
 | Gold | 17 cities, 51 items, 3,060 mart rows (60 weeks × 51 items), 8/8 data-quality checks passed |
 
+![Databricks job run: bronze, silver and gold tasks all succeeded in 6m 39s](docs/img/databricks-job.png)
+
+What the run left in ADLS (listed with `az storage fs`). Every table is a Delta folder with a `_delta_log/`:
+
+```
+raw/                         lake/
+├── pbs_spi/   60 .xlsx      ├── bronze/  city_price · fx_daily · file_log
+└── sbp_fx/    60 .pdf       ├── silver/  city_price · fx_daily · quarantine · quarantine_fx · week_completeness
+                             └── gold/    dim_city · dim_item · mart_weekly_prices_fx
+```
+
 **Infrastructure as code.** [cloud/infra/main.bicep](cloud/infra/main.bicep) creates the storage account,
 a Premium Databricks workspace and a managed identity. [databricks.yml](databricks.yml) is a Databricks
 Asset Bundle: it builds the `pkprices` wheel and deploys the three-task job.
