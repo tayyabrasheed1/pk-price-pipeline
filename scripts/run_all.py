@@ -30,6 +30,8 @@ def main() -> None:
         step("discover + download", [py, "-m", "pkprices.discover", "--download"])
     step("parse + load", [py, "-m", "pkprices.load"])
     dbt = shutil.which("dbt", path=str(Path(py).parent)) or "dbt"
+    # seeds are tiny; a full refresh keeps them correct when their columns change
+    step("dbt seed", [dbt, "seed", "--full-refresh", "--profiles-dir", "."], cwd=ROOT / "dbt_project")
     step("dbt build", [dbt, "build", "--profiles-dir", "."], cwd=ROOT / "dbt_project")
     step("publish dashboard snapshot", [py, "-m", "pkprices.publish"])
     print("\nDone. Open the dashboard with:  streamlit run app/dashboard.py")

@@ -16,6 +16,12 @@ models:
       - name: province
         description: Province / territory; null would mean a city missing from the seed.
         data_tests: [not_null]
+      - name: lat
+        description: City latitude (WGS84), for the map.
+        data_tests: [not_null]
+      - name: lon
+        description: City longitude (WGS84), for the map.
+        data_tests: [not_null]
 
   - name: dim_item
     description: The 51 SPI essential items; the latest published name/unit is kept.

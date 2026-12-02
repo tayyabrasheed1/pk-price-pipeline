@@ -24,3 +24,5 @@ seeds:
         city_code: varchar
         city: varchar
         province: varchar
+        lat: double
+        lon: double
