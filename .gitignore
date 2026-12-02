@@ -9,3 +9,4 @@ dbt_project/logs/
 dbt_project/.user.yml
 .pytest_cache/
 .env
+data/parquet/
