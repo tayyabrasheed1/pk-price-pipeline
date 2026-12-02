@@ -9,6 +9,8 @@ Every week the Pakistan Bureau of Statistics (PBS) publishes the Sensitive Price
 workbook, and every working day the State Bank of Pakistan (SBP) publishes customer exchange rates as a PDF.
 This project downloads both politely, parses them into tidy tables, quarantines anything suspicious instead of
 silently dropping it, loads everything into DuckDB/Parquet, models it with dbt and serves a Streamlit dashboard.
+The same raw files also feed an **Azure lakehouse**: ADLS Gen2 plus a weekly Databricks job that builds
+Bronze/Silver/Gold Delta tables with PySpark, deployed with Bicep and a Databricks Asset Bundle.
 
 **Live dashboard:** https://pk-price-pipeline-hxcqcmgr9uclyh7pcakkjh.streamlit.app/
 
@@ -41,7 +43,8 @@ Saturday at 06:00 UTC, after PBS publishes the week's SPI:
 1. restores `data/raw/` and the DuckDB file from the Actions cache, so nothing is downloaded twice;
 2. runs `scripts/run_all.py`: discover → download new files → parse/validate/load → `dbt build` → publish;
 3. runs the test suite;
-4. commits the refreshed dashboard snapshot (`data/published/*.parquet`, ~170 KB) if anything changed.
+4. logs in to Azure with OIDC and uploads new raw files to ADLS (see [Phase 2](#phase-2-azure-lakehouse-spark--delta-lake-on-databricks));
+5. commits the refreshed dashboard snapshot (`data/published/*.parquet`, ~170 KB) if anything changed.
 
 The dashboard reads that committed snapshot when no local database exists, so the hosted copy on Streamlit
 Community Cloud redeploys with fresh data after every weekly commit.
@@ -104,15 +107,89 @@ More detail per layer: [docs/architecture.md](docs/architecture.md).
   and the mart records which date (`fx_rate_date`).
 - **Item names drift.** Item 42 changed from "Gas Charges upto 3.3719 MMBTU" to "Gas Charges for Q1";
   `dim_item` keeps the latest name per `item_no`.
+- **pandas NaN is not Spark NULL.** Passing a pandas frame to `createDataFrame` kept `NaN` in the
+  not-reported price columns (so `IS NULL` checks failed) and broke on pandas timestamps. Bronze now converts
+  every value to a plain Python value first, mapping NaN/NaT to `None`.
+- **Databricks CLI login on a new workspace.** With `azure-cli` auth, the CLI couldn't find the tenant from
+  a just-created workspace URL (`load tenant id: parse "": empty url`), and then reported "Did not find
+  workspace" for as long as we waited. The cause: the login was a personal Microsoft account added as a guest
+  (`live.com#...`), and Databricks only adds such a user to a new workspace on their first *browser* login.
+  The deploy script now passes `ARM_TENANT_ID`, and tells you to open the workspace once if it won't answer.
+- **Bundle variables don't work in config keys.** The cluster's
+  `fs.azure.account.key.${var.storage_account}.dfs.core.windows.net` setting was deployed with the
+  `${var...}` text left as-is, so Spark had no key for the real account ("Invalid configuration value
+  detected for fs.azure.account.key"). The secret now reaches the cluster as an environment variable, and
+  the job sets the account-specific setting itself ([spark/storage.py](src/pkprices/spark/storage.py)).
+- **VM stockout.** `Standard_DS3_v2` was out of capacity in East US (`SkuNotAvailable`) even though the
+  quota allowed it, so the job cluster now uses `Standard_D4ds_v4`.
 - **Tooling quirks.** `weeks` is a reserved word in this DuckDB version, and its relation objects no longer
   have `fetchone()`. Only Python 3.14 was installed locally, so CI pins 3.11, the project's minimum.
 
-## Why pandas + DuckDB (and not Spark, yet)
+## Phase 2: Azure lakehouse (Spark + Delta Lake on Databricks)
 
-The whole dataset is ~52 k rows and a few MB. pandas plus an embedded DuckDB file is fast, free, runs on a
-laptop and in CI, and dbt-duckdb gives real SQL models and tests on top. **Phase 2 (future work):** port the
-parsers to PySpark and run the pipeline on Azure (Blob/ADLS for raw files, scheduled jobs, a warehouse target).
-This makes sense once older PDF weeks and monthly CPI are added. It is not needed for the current volume.
+The same raw files also feed a medallion lakehouse on Azure. The pandas/DuckDB pipeline stays as the
+dashboard's source. The lakehouse runs the same parsers and the same business rules at cloud scale.
+
+```mermaid
+flowchart LR
+    GHA["GitHub Actions<br/>(weekly, OIDC login)"] -- new raw files --> RAW[("ADLS Gen2<br/>container: raw")]
+    RAW --> B["Bronze<br/>parsed rows + file_log"]
+    B --> S["Silver<br/>validated, MERGEd,<br/>quarantine"]
+    S --> G["Gold<br/>dims + mart<br/>+ 8 DQ checks"]
+    subgraph DBX["Databricks job (Sat 08:00 UTC, single node)"]
+        B
+        S
+        G
+    end
+    G --> LAKE[("ADLS Gen2<br/>container: lake<br/>Delta tables")]
+```
+
+| Layer | Code | What it does |
+|---|---|---|
+| Bronze | [spark/bronze.py](src/pkprices/spark/bronze.py) | Lists new Excel/PDF files in `raw/`, runs the existing parsers, appends rows with their `status`. A `file_log` table makes it incremental: only new or failed files are parsed again. Re-parsing a file replaces its rows, so there are no duplicates. |
+| Silver | [spark/silver.py](src/pkprices/spark/silver.py) | Splits valid rows from quarantined ones, keeps the latest row per business key, and `MERGE`s into `city_price` and `fx_daily`. Also builds `week_completeness`. |
+| Gold | [spark/gold.py](src/pkprices/spark/gold.py) | `dim_city`, `dim_item` and `mart_weekly_prices_fx` (the same logic as the dbt mart), then runs 8 data-quality checks. If any check fails, the job fails, so a bad week never reaches Gold. |
+
+**First cloud run (2 Dec 2026, about 7 minutes on one `Standard_D4ds_v4` node).** The numbers match
+the local DuckDB pipeline exactly:
+
+| Layer | Result |
+|---|---|
+| Bronze | 60/60 PBS workbooks → 52,020 price rows; 60/60 SBP PDFs → 600 FX rows; 0 failed files |
+| Silver | 52,020 price rows, 600 FX rows, 0 quarantined |
+| Gold | 17 cities, 51 items, 3,060 mart rows (60 weeks × 51 items), 8/8 data-quality checks passed |
+
+**Infrastructure as code.** [cloud/infra/main.bicep](cloud/infra/main.bicep) creates the storage account,
+a Premium Databricks workspace and a managed identity. [databricks.yml](databricks.yml) is a Databricks
+Asset Bundle: it builds the `pkprices` wheel and deploys the three-task job.
+[cloud/deploy.ps1](cloud/deploy.ps1) does the whole setup in one command, and
+[cloud/destroy.ps1](cloud/destroy.ps1) removes everything.
+
+**No secrets in GitHub.** The weekly workflow logs in to Azure with OpenID Connect (a federated credential
+on the managed identity, limited to `main` of this repo). It can only write blobs to this storage account.
+The repo stores four non-secret IDs as variables. The storage key Databricks uses is kept in a Databricks
+secret scope.
+
+**Cost.** Storage is a few MB. The cluster is a single 4-vCPU node that exists only while the job runs
+(about 10 minutes a week). The workspace is created without NAT gateway, which would otherwise cost about
+$1/day when idle.
+
+**Tested without Azure.** [tests/test_spark_lakehouse.py](tests/test_spark_lakehouse.py) runs Bronze →
+Silver → Gold on a local Spark + Delta session in CI, including re-runs (idempotency) and a failing
+data-quality check.
+
+```powershell
+az login
+./cloud/deploy.ps1 -Location eastus                              # infra, raw upload, job, repo variables
+databricks bundle run lakehouse --var="storage_account=<name>"   # run once now (the script prints this)
+./cloud/destroy.ps1                                              # delete everything, stop all costs
+```
+
+### Why both pandas/DuckDB and Spark?
+The whole dataset is ~52 k rows and a few MB, so pandas plus an embedded DuckDB file is the right tool for
+the dashboard: fast, free, and it runs on a laptop and in CI. The Spark lakehouse shows the same pipeline in
+the shape it would take once the 100 older PDF weeks, monthly CPI and more sources are added. It also
+reuses the same parsers, so the two paths can't drift apart.
 
 ## Known limits
 
@@ -130,10 +207,13 @@ This makes sense once older PDF weeks and monthly CPI are added. It is not neede
 ## Layout
 
 ```
-src/pkprices/         download.py, discover.py, load.py, parsers/
-tests/                pytest + fixtures (real PBS workbook and SBP PDF)
+src/pkprices/         download.py, discover.py, load.py, parsers/, azure_upload.py
+src/pkprices/spark/   lakehouse jobs: bronze.py, silver.py, gold.py, jobs.py (entry point)
+tests/                pytest + fixtures (real PBS workbook and SBP PDF), incl. local Spark tests
 dbt_project/          dbt-duckdb project (profiles.yml inside)
 app/dashboard.py      Streamlit dashboard
 scripts/run_all.py    one-command pipeline
+cloud/                Bicep infrastructure, deploy.ps1 / destroy.ps1
+databricks.yml        Databricks Asset Bundle (wheel + weekly job)
 data/                 raw/ + prices.duckdb + parquet/ (git-ignored), manifest.csv, published/ (dashboard snapshot)
 ```

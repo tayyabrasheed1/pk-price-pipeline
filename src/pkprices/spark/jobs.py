@@ -33,6 +33,10 @@ def main(argv: list[str] | None = None) -> int:
         p.error("give --storage-account, or both --raw and --lake")
 
     spark = get_spark(local=args.local)
+    if args.storage_account:
+        from pkprices.spark.storage import configure_storage_key
+
+        configure_storage_key(spark, args.storage_account)
     from pkprices.spark.bronze import run_bronze
     from pkprices.spark.gold import run_gold
     from pkprices.spark.silver import run_silver

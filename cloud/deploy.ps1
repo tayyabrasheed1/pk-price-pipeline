@@ -39,12 +39,30 @@ $out = az deployment group create -g $ResourceGroup -f cloud/infra/main.bicep `
 $storage = $out.storageAccount.value
 $env:DATABRICKS_HOST = $out.databricksHost.value
 $env:DATABRICKS_AUTH_TYPE = "azure-cli"
+# The CLI cannot always discover the tenant from a new workspace URL, so pass it explicitly.
+$env:ARM_TENANT_ID = $out.tenantId.value
 Write-Host "storage:    $storage"
 Write-Host "databricks: $($env:DATABRICKS_HOST)"
 
+Step "Wait for the new Databricks workspace to accept logins"
+$ErrorActionPreference = "Continue"   # native stderr must not abort the script (Windows PowerShell 5.1)
+for ($i = 1; $i -le 20; $i++) {
+    databricks current-user me -o json *> $null
+    if ($LASTEXITCODE -eq 0) { break }
+    if ($i -eq 1) {
+        # Guest / personal Microsoft accounts are only added to a new workspace at their first browser login.
+        Write-Host "If you sign in with a personal or guest account, open $($env:DATABRICKS_HOST) in a browser once." -ForegroundColor Yellow
+    }
+    Write-Host "workspace not ready yet ($i/20)..."; Start-Sleep -Seconds 30
+}
+Check
+
 Step "Databricks secret scope with the storage key"
 $key = az storage account keys list -g $ResourceGroup -n $storage --query "[0].value" -o tsv; Check
-databricks secrets create-scope pkprices 2>$null   # ignore 'already exists'
+$scopes = databricks secrets list-scopes -o json | ConvertFrom-Json; Check
+if (-not ($scopes | Where-Object { $_.name -eq "pkprices" })) {
+    databricks secrets create-scope pkprices; Check
+}
 databricks secrets put-secret pkprices storage-key --string-value $key; Check
 
 Step "Upload raw files (role assignment can take a minute to apply)"
@@ -66,5 +84,5 @@ gh variable set AZURE_SUBSCRIPTION_ID --repo $Repo --body $out.subscriptionId.va
 gh variable set AZURE_STORAGE_ACCOUNT --repo $Repo --body $storage; Check
 
 Write-Host "`nDone. Run the job once now with:" -ForegroundColor Green
-Write-Host "  `$env:DATABRICKS_HOST='$($env:DATABRICKS_HOST)'; `$env:DATABRICKS_AUTH_TYPE='azure-cli'"
+Write-Host "  `$env:DATABRICKS_HOST='$($env:DATABRICKS_HOST)'; `$env:DATABRICKS_AUTH_TYPE='azure-cli'; `$env:ARM_TENANT_ID='$($env:ARM_TENANT_ID)'"
 Write-Host "  databricks bundle run lakehouse --var=`"storage_account=$storage`""

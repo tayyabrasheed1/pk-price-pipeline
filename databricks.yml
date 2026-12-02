@@ -9,7 +9,7 @@ variables:
     description: ADLS Gen2 account with containers `raw` and `lake` (Bicep output storageAccount)
   node_type:
     description: VM size for the single-node job cluster (4 vCPU fits the Azure for Students quota)
-    default: Standard_DS3_v2
+    default: Standard_D4ds_v4   # DS3_v2 hit capacity stockouts in eastus
   secret_scope:
     description: Databricks secret scope holding the storage key as `storage-key`
     default: pkprices
@@ -43,7 +43,10 @@ resources:
             spark_conf:
               spark.master: "local[*, 4]"
               spark.databricks.cluster.profile: singleNode
-              fs.azure.account.key.${var.storage_account}.dfs.core.windows.net: "{{secrets/${var.secret_scope}/storage-key}}"
+            # Bundles don't substitute ${var.*} inside spark_conf keys, so the account-specific
+            # fs.azure.account.key.<account> conf is set by the job (pkprices/spark/storage.py).
+            spark_env_vars:
+              PKPRICES_STORAGE_KEY: "{{secrets/${var.secret_scope}/storage-key}}"
             custom_tags:
               ResourceClass: SingleNode
               project: pk-price-pipeline
