@@ -1,0 +1,11 @@
+.venv/
+data/raw/
+*.duckdb
+*.duckdb.wal
+__pycache__/
+*.egg-info/
+dbt_project/target/
+dbt_project/logs/
+dbt_project/.user.yml
+.pytest_cache/
+.env

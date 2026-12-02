@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pkprices"
+version = "0.1.0"
+description = "Pakistan weekly price (PBS SPI) and SBP exchange-rate data pipeline"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx",
+    "pandas",
+    "openpyxl",
+    "pdfplumber",
+    "pydantic",
+    "duckdb",
+    "streamlit",
+    "plotly",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "dbt-duckdb"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
