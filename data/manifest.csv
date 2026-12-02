@@ -1,0 +1,4 @@
+url,local_path,sha256,size_bytes,downloaded_at,http_status
+https://www.pbs.gov.pk/wp-content/uploads/2020/07/Annex_12.11.2026.xlsx,data/raw/pbs_spi/Annex_12.11.2026.xlsx,38b0dc506114912a855042dba906eb63fbc0e189062d05ff7d1b0b389b7fff05,55912,2026-12-02T08:55:36+00:00,200
+https://www.pbs.gov.pk/wp-content/uploads/2020/07/3.-SPI-Report-12.11.2026.xlsx,data/raw/pbs_spi/3.-SPI-Report-12.11.2026.xlsx,0ce53c5fd1ab0a527abf50977ff13a36345bd2138638f16d56a443a1f8b79f9c,142109,2026-12-02T08:55:37+00:00,200
+https://www.sbp.org.pk/assets/document/weighted-average-customer-exchange-rates-12-November-2026.pdf,data/raw/sbp_fx/weighted-average-customer-exchange-rates-12-November-2026.pdf,b6356f4d2aba29f27f147b2d7b46f6b1a65de73bc2c6b95dc9d937d1bea7c956,107041,2026-12-02T08:55:39+00:00,200
