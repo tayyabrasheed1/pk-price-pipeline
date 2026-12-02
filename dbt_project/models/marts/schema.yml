@@ -1,0 +1,84 @@
+version: 2
+
+seeds:
+  - name: city_province
+    description: Province of each of the 17 SPI cities (hand-maintained).
+
+models:
+  - name: dim_city
+    description: The 17 SPI cities with their PBS city code and province.
+    columns:
+      - name: city_code
+        description: Two-digit PBS city code (01-17).
+        data_tests: [not_null, unique]
+      - name: city
+        data_tests: [not_null]
+      - name: province
+        description: Province / territory; null would mean a city missing from the seed.
+        data_tests: [not_null]
+
+  - name: dim_item
+    description: The 51 SPI essential items; the latest published name/unit is kept.
+    columns:
+      - name: item_no
+        data_tests: [not_null, unique]
+      - name: item
+        data_tests: [not_null]
+
+  - name: fct_city_price
+    description: Weekly min/avg/max retail price per city and item (PKR). not_reported rows have NULL prices.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [week_end, city_code, item_no]
+    columns:
+      - name: week_end
+        description: Date printed as "PRICES ON" in the workbook.
+        data_tests: [not_null]
+      - name: city_code
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_city')
+                field: city_code
+      - name: item_no
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_item')
+                field: item_no
+      - name: status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['ok', 'not_reported']
+
+  - name: mart_weekly_prices_fx
+    description: >
+      National average price per item per week (mean of city averages, not_reported excluded),
+      the USD sell rate for that week (same day or closest earlier working day) and the
+      item's week-over-week % change.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [week_end, item_no]
+    columns:
+      - name: week_end
+        data_tests: [not_null]
+      - name: item_no
+        data_tests: [not_null]
+      - name: national_avg_price
+        data_tests: [not_null]
+      - name: usd_sell_pkr
+        description: PKR per USD (SBP weighted-average customer selling rate).
+        data_tests: [not_null]
+      - name: wow_pct_change
+        description: "% change vs previous available week (NULL for the first week)."
+
+  - name: mart_pipeline_health
+    description: One row per loader run with parse and validation success rates.
+    columns:
+      - name: run_id
+        data_tests: [not_null, unique]

@@ -1,0 +1,9 @@
+pkprices:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      # relative to dbt_project/, so the project runs from any checkout location
+      path: ../data/prices.duckdb
+      schema: analytics
+      threads: 1

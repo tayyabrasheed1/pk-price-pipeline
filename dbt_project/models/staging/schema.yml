@@ -1,0 +1,12 @@
+version: 2
+models:
+  - name: stg_city_price
+    description: Typed / trimmed view over the raw price table.
+  - name: stg_fx_daily
+    description: Typed view over raw FX rates; buy/sell renamed to *_pkr.
+    columns:
+      - name: currency
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['AED','AUD','CAD','CHF','CNY','EUR','GBP','JPY','SAR','USD']

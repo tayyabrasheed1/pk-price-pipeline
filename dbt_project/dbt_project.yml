@@ -1,0 +1,26 @@
+name: pkprices
+version: "1.0.0"
+config-version: 2
+profile: pkprices
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  pkprices:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table
+
+seeds:
+  pkprices:
+    city_province:
+      +column_types:
+        city_code: varchar
+        city: varchar
+        province: varchar
