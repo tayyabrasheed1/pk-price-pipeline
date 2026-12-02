@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pipeline Diagram</title>
+<style>
+  :root {
+    --bg: #fcfcfb; --ink: #0b0b0b; --ink2: #52514e; --muted: #8a8984; --line: #c9c8c2;
+    --card: #ffffff; --blue: #2a78d6; --blue-soft: #e6f0fc; --orange: #eb6834; --orange-soft: #fdeee7;
+    --aqua: #1baf7a; --aqua-soft: #e3f6ee; --red: #e34948; --red-soft: #fde9e9; --violet: #6250d6; --violet-soft: #ecebfb;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  .wrap { width: 1800px; padding: 40px 48px 36px; }
+  h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: -0.01em; }
+  .sub { color: var(--ink2); margin: 0 0 30px; font-size: 15px; }
+  .flow { display: grid; grid-template-columns: 1fr 22px 1fr 22px 1fr 22px 1.15fr 22px 1fr 22px 1.1fr 22px 1fr;
+          align-items: stretch; }
+  .stage { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 14px 12px;
+           box-shadow: 0 1px 2px rgba(0,0,0,.04); min-height: 250px; min-width: 0; display: flex; flex-direction: column; }
+  .tag { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .stage h2 { font-size: 17px; margin: 4px 0 8px; }
+  .stage ul { margin: 0; padding-left: 16px; color: var(--ink2); font-size: 12.5px; }
+  .stage li { margin: 2px 0; }
+  .stat { margin-top: auto; padding-top: 10px; font-size: 12px; color: var(--ink2); }
+  .stat b { display: block; font-size: 22px; color: var(--ink); font-weight: 650; }
+  .bar { height: 4px; border-radius: 4px; margin: -14px -14px 10px; border-radius: 12px 12px 0 0; }
+  .s-src .bar { background: var(--orange); } .s-dl .bar { background: var(--blue); }
+  .s-raw .bar { background: var(--muted); } .s-parse .bar { background: var(--aqua); }
+  .s-db .bar { background: var(--blue); } .s-dbt .bar { background: var(--violet); }
+  .s-app .bar { background: var(--orange); }
+  .src { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 4px 0; font-size: 12.5px; background: var(--orange-soft); }
+  .src b { display: block; font-size: 13px; }
+  .arrow { align-self: center; height: 2px; background: var(--line); position: relative; margin: 0 2px; }
+  .arrow::after { content: ""; position: absolute; right: -2px; top: -5px; border: 6px solid transparent;
+                  border-left: 8px solid var(--line); border-right: 0; }
+  .q { margin-top: 10px; border: 1px dashed var(--red); background: var(--red-soft); border-radius: 8px;
+       padding: 6px 8px; font-size: 12px; color: var(--ink2); }
+  .q b { color: var(--ink); }
+  .pill { display: inline-block; font-size: 11.5px; padding: 1px 7px; border-radius: 999px; margin: 2px 2px 0 0;
+          background: var(--violet-soft); color: var(--ink); border: 1px solid #d6d2f5; }
+  .pill.ok { background: var(--aqua-soft); border-color: #bfe8d6; }
+  .orch { margin-top: 28px; display: grid; grid-template-columns: 1.6fr 1fr; gap: 20px; }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .box h3 { margin: 0 0 10px; font-size: 15px; }
+  .steps { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; }
+  .step { background: var(--blue-soft); border: 1px solid #c4dbf6; border-radius: 8px; padding: 8px 10px; font-size: 12.5px; }
+  .step code, .rules code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; color: var(--ink); }
+  .step small { display: block; color: var(--ink2); }
+  .chev { color: var(--muted); font-size: 18px; }
+  .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; font-size: 12.5px; color: var(--ink2); margin: 0; padding-left: 16px; }
+  .foot { margin-top: 18px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>pk-price-pipeline</h1>
+  <p class="sub">Weekly retail prices of 51 essential items in 17 Pakistani cities, joined to the rupee exchange rate. End-to-end, idempotent, tested.</p>
+
+  <div class="flow">
+    <div class="stage s-src"><div class="bar"></div>
+      <span class="tag">1 · Sources</span><h2>Government data</h2>
+      <div class="src"><b>PBS weekly SPI</b>Excel "Annex", sheet Appendix-A</div>
+      <div class="src"><b>SBP daily FX</b>Weighted-avg customer rates, PDF</div>
+      <div class="stat"><b>160 + 2,663</b>weeks / days listed</div>
+    </div>
+    <div class="arrow"></div>
+
+    <div class="stage s-dl"><div class="bar"></div>
+      <span class="tag">2 · Discover &amp; download</span><h2>Polite fetcher</h2>
+      <ul>
+        <li>PBS archive parsed from page JS</li>
+        <li>SBP JSON index (cached fallback)</li>
+        <li>1 request at a time, 1.5 s apart</li>
+        <li>retries + magic-byte check</li>
+        <li>never re-downloads</li>
+      </ul>
+      <div class="stat"><b>121 files</b>sha256 in manifest.csv</div>
+    </div>
+    <div class="arrow"></div>
+
+    <div class="stage s-raw"><div class="bar"></div>
+      <span class="tag">3 · Raw zone</span><h2>data/raw/</h2>
+      <ul>
+        <li>immutable originals</li>
+        <li><code>pbs_spi/Annex_*.xlsx</code></li>
+        <li><code>sbp_fx/*.pdf</code></li>
+        <li>manifest: url, hash, size, time, HTTP status</li>
+      </ul>
+      <div class="stat"><b>60 + 60</b>workbooks + PDFs</div>
+    </div>
+    <div class="arrow"></div>
+
+    <div class="stage s-parse"><div class="bar"></div>
+      <span class="tag">4 · Parse &amp; validate</span><h2>pandas · openpyxl · pdfplumber</h2>
+      <ul>
+        <li>3 stacked blocks, merged city headers</li>
+        <li>0/0/0 → <i>not_reported</i> (NULL, never 0)</li>
+        <li>min ≤ avg ≤ max, numeric, sell ≥ buy</li>
+        <li>LayoutError instead of guessing</li>
+      </ul>
+      <div class="q"><b>Quarantine</b>: bad rows kept with a reason, never dropped</div>
+    </div>
+    <div class="arrow"></div>
+
+    <div class="stage s-db"><div class="bar"></div>
+      <span class="tag">5 · Load</span><h2>DuckDB + Parquet</h2>
+      <ul>
+        <li>idempotent per file &amp; key</li>
+        <li>one bad file never stops a run</li>
+        <li>pipeline_runs, file_errors, week_completeness</li>
+      </ul>
+      <div class="stat"><b>52,020 rows</b>60 weeks × 17 × 51 · 100% valid</div>
+    </div>
+    <div class="arrow"></div>
+
+    <div class="stage s-dbt"><div class="bar"></div>
+      <span class="tag">6 · Transform</span><h2>dbt-duckdb</h2>
+      <div>
+        <span class="pill">stg_city_price</span><span class="pill">stg_fx_daily</span>
+        <span class="pill">dim_city</span><span class="pill">dim_item</span>
+        <span class="pill">fct_city_price</span><span class="pill">mart_weekly_prices_fx</span>
+        <span class="pill">mart_pipeline_health</span>
+      </div>
+      <div class="stat"><b>32 / 32 pass</b><span class="pill ok">unique key</span><span class="pill ok">relationships</span><span class="pill ok">min≤avg≤max</span></div>
+    </div>
+    <div class="arrow"></div>
+
+    <div class="stage s-app"><div class="bar"></div>
+      <span class="tag">7 · Serve</span><h2>Streamlit + Plotly</h2>
+      <ul>
+        <li>Overview</li>
+        <li>Cities &amp; items heatmap</li>
+        <li>Rupee vs prices</li>
+        <li>Pipeline health</li>
+      </ul>
+      <div class="stat"><b>4 pages</b>titles computed from data</div>
+    </div>
+  </div>
+
+  <div class="orch">
+    <div class="box">
+      <h3>Orchestration: one command, <code>python scripts/run_all.py</code></h3>
+      <div class="steps">
+        <div class="step"><code>pkprices.discover --download</code><small>find &amp; fetch new files</small></div>
+        <span class="chev">›</span>
+        <div class="step"><code>pkprices.load</code><small>parse → validate → DuckDB/Parquet</small></div>
+        <span class="chev">›</span>
+        <div class="step"><code>dbt build</code><small>models + 24 data tests</small></div>
+        <span class="chev">›</span>
+        <div class="step"><code>streamlit run app/dashboard.py</code><small>read-only dashboard</small></div>
+      </div>
+      <p class="foot" style="margin:12px 0 0">Each step exits non-zero on failure, so the chain stops at the first broken stage. <code>--offline</code> skips the network. CI (GitHub Actions) runs 24 pytest tests on every push, fixtures only.</p>
+    </div>
+    <div class="box">
+      <h3>Data-quality rules</h3>
+      <ul class="rules">
+        <li>17 cities × 51 items per week</li>
+        <li>no price is ever 0</li>
+        <li>status ∈ {ok, not_reported}</li>
+        <li>unique (week, city, item)</li>
+        <li>10 currencies per FX sheet</li>
+        <li>re-runs never duplicate rows</li>
+        <li>HTML error pages rejected</li>
+        <li>every run logged</li>
+      </ul>
+    </div>
+  </div>
+  <p class="foot">Sources: Pakistan Bureau of Statistics (SPI), State Bank of Pakistan · Python 3.11+ · pandas · DuckDB · dbt · Streamlit</p>
+</div>
+</body>
+</html>

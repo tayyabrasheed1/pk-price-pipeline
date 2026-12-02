@@ -6,7 +6,15 @@ workbook, and every working day the State Bank of Pakistan (SBP) publishes custo
 This project downloads both politely, parses them into tidy tables, quarantines anything suspicious instead of
 silently dropping it, loads everything into DuckDB/Parquet, models it with dbt and serves a Streamlit dashboard.
 
-![Dashboard screenshot](docs/screenshot.png)
+![Pipeline overview](docs/img/pipeline.png)
+
+## Dashboard
+
+| Overview | Cities & items |
+|---|---|
+| ![Overview: national average price trend for a selected item](docs/img/overview.png) | ![Heatmap of city prices vs national average](docs/img/cities.png) |
+| **Rupee vs prices** | **Pipeline health** |
+| ![USD/PKR next to an item's national average](docs/img/rupee.png) | ![Files parsed, validation and missing cells per week](docs/img/health.png) |
 
 ## Quick start (3 commands)
 

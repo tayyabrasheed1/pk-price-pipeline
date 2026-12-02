@@ -44,6 +44,21 @@ def pct(a: float, b: float) -> float:
     return 100.0 * (b / a - 1.0)
 
 
+def short(name: str, n: int = 26) -> str:
+    """Short item label for axes/titles; the full name stays in hovers and tables."""
+    name = name.split(" (")[0] if len(name) > n else name
+    return name if len(name) <= n else name[: n - 1].rstrip() + "…"
+
+
+def with_gaps(df: pd.DataFrame, max_days: int = 14) -> pd.DataFrame:
+    """Insert an empty row where weeks are missing, so lines break instead of bridging gaps."""
+    d = df.copy()
+    d["week_end"] = pd.to_datetime(d["week_end"])
+    gaps = d["week_end"].diff().dt.days > max_days
+    blanks = pd.DataFrame({"week_end": d.loc[gaps, "week_end"] - pd.Timedelta(days=1)})
+    return pd.concat([d, blanks]).sort_values("week_end", kind="stable").reset_index(drop=True)
+
+
 def verb(p: float, up: str = "rose", down: str = "fell") -> str:
     return f"{up} {abs(p):.1f}%" if p >= 0 else f"{down} {abs(p):.1f}%"
 
@@ -85,13 +100,14 @@ def page_overview() -> None:
     first, last = df.iloc[0], df.iloc[-1]
     change = pct(first.national_avg_price, last.national_avg_price)
     peak = df.loc[df.national_avg_price.idxmax()]
-    title = (f"{item} {verb(change)} since {first.week_end:%b %Y} "
+    title = (f"{short(item, 40)} {verb(change)} since {first.week_end:%b %Y} "
              f"(Rs {first.national_avg_price:,.0f} → Rs {last.national_avg_price:,.0f}); "
              f"peak Rs {peak.national_avg_price:,.0f} on {peak.week_end:%d %b %Y}")
+    g = with_gaps(df)
     fig = go.Figure(go.Scatter(
-        x=df.week_end, y=df.national_avg_price, mode="lines+markers", name=item,
+        x=g.week_end, y=g.national_avg_price, mode="lines+markers", name=item, connectgaps=False,
         line=dict(color=BLUE, width=2), marker=dict(size=8),
-        customdata=df.wow_pct_change,
+        customdata=g.wow_pct_change,
         hovertemplate="%{x|%d %b %Y}<br>Rs %{y:,.2f}<br>WoW %{customdata:+.2f}%<extra></extra>",
     ))
     fig.update_layout(title=title, yaxis_title=f"PKR per {unit}")
@@ -122,13 +138,16 @@ def page_cities_items() -> None:
     grid = df.pivot_table(index="city", columns="item", values="pct_vs_nat").reindex(city_idx.index[::-1])
     order = df.drop_duplicates("item").sort_values("item_no")["item"]
     grid = grid[[c for c in order if c in grid.columns]]
+    full = [[c] * len(grid.index) for c in grid.columns]
+    labels = [f"{i + 1}. {short(c, 22)}" for i, c in enumerate(grid.columns)]
     fig = go.Figure(go.Heatmap(
-        z=grid.values, x=grid.columns, y=grid.index, colorscale=DIVERGING, zmid=0, zmin=-50, zmax=50,
+        z=grid.values, x=labels, y=grid.index, colorscale=DIVERGING, zmid=0, zmin=-50, zmax=50,
         xgap=2, ygap=2, colorbar=dict(title="% vs<br>national", ticksuffix="%"),
-        hovertemplate="%{y} · %{x}<br>%{z:+.1f}% vs national average<extra></extra>",
+        customdata=list(map(list, zip(*full))),
+        hovertemplate="%{y} · %{customdata}<br>%{z:+.1f}% vs national average<extra></extra>",
     ))
-    fig.update_layout(title=title, xaxis=dict(tickangle=-50, tickfont=dict(size=10)))
-    st.plotly_chart(layout(fig, 640), use_container_width=True)
+    fig.update_layout(title=title, xaxis=dict(tickangle=-60, tickfont=dict(size=10)))
+    st.plotly_chart(layout(fig, 700), use_container_width=True)
     st.caption("Blue = cheaper than the national average, red = dearer, grey = at the average. "
                "Colour is clipped at ±50%. Blank cells: price not reported that week.")
 
@@ -159,16 +178,19 @@ def page_rupee() -> None:
     fx_ch, px_ch = pct(f.usd_sell_pkr, l.usd_sell_pkr), pct(f.national_avg_price, l.national_avg_price)
     corr = df.usd_sell_pkr.corr(df.national_avg_price)
     rupee = "weakened" if fx_ch > 0 else "strengthened"
-    title = (f"Since {f.week_end:%b %Y} the USD rate moved {fx_ch:+.1f}% (rupee {rupee}) "
-             f"while {item} {verb(px_ch)}; correlation r = {corr:.2f}")
+    name = short(item, 30)
+    title = (f"Since {f.week_end:%b %Y} USD/PKR moved {fx_ch:+.1f}% (rupee {rupee}) "
+             f"while {name} {verb(px_ch)}; r = {corr:.2f}")
 
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08,
-                        subplot_titles=(f"{item}: national average (PKR per {unit})",
+    g = with_gaps(df)
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.1,
+                        subplot_titles=(f"{name}: national average (PKR per {unit})",
                                         "USD/PKR: SBP weighted-average customer selling rate"))
-    fig.add_trace(go.Scatter(x=df.week_end, y=df.national_avg_price, name=item, mode="lines",
-                             line=dict(color=BLUE, width=2),
-                             hovertemplate="Rs %{y:,.2f}<extra>" + item[:30] + "</extra>"), 1, 1)
-    fig.add_trace(go.Scatter(x=df.week_end, y=df.usd_sell_pkr, name="USD/PKR", mode="lines",
+    fig.add_trace(go.Scatter(x=g.week_end, y=g.national_avg_price, name=name, mode="lines",
+                             line=dict(color=BLUE, width=2), connectgaps=False,
+                             hovertemplate="Rs %{y:,.2f}<extra>" + name + "</extra>"), 1, 1)
+    fig.add_trace(go.Scatter(x=g.week_end, y=g.usd_sell_pkr, name="USD/PKR", mode="lines",
+                             connectgaps=False,
                              line=dict(color=ORANGE, width=2),
                              hovertemplate="%{y:.2f} PKR per USD<extra>USD/PKR</extra>"), 2, 1)
     fig.update_layout(title=title)
@@ -203,19 +225,20 @@ def page_health() -> None:
     else:
         st.success("No rows quarantined: every parsed row passed the min ≤ avg ≤ max and numeric checks.")
 
-    status = q("""SELECT week_end, status, count(*) n FROM analytics.fct_city_price
-                  GROUP BY ALL ORDER BY week_end""")
-    nr = status[status.status == "not_reported"]
-    worst = nr.loc[nr.n.idxmax()] if len(nr) else None
-    title = ("Every week has all 17 cities × 51 items; "
-             + (f"not-reported cells peak at {int(worst.n)} in the week of {worst.week_end:%d %b %Y}"
-                if worst is not None else "no cells are missing"))
-    fig = go.Figure()
-    for s in ["ok", "not_reported"]:
-        d = status[status.status == s]
-        fig.add_trace(go.Bar(x=d.week_end, y=d.n, name=s, marker_color=STATUS_COLORS[s]))
-    fig.update_layout(barmode="stack", bargap=0.15, title=title, yaxis_title="city × item cells")
+    nr = q("""SELECT week_end, sum((status = 'not_reported')::INT) AS n, count(*) AS cells
+              FROM analytics.fct_city_price GROUP BY ALL ORDER BY week_end""")
+    worst = nr.loc[nr.n.idxmax()]
+    title = (f"All {len(nr)} weeks have the full 17 cities × 51 items; prices not reported in "
+             f"{int(nr.n.sum())} of {int(nr.cells.sum()):,} cells (peak {int(worst.n)} in week of "
+             f"{worst.week_end:%d %b %Y})")
+    fig = go.Figure(go.Bar(
+        x=nr.week_end, y=nr.n, name="not reported", marker_color=BLUE,
+        hovertemplate="%{x|%d %b %Y}<br>%{y} of 867 cells not reported<extra></extra>",
+    ))
+    fig.update_layout(bargap=0.2, title=title, yaxis_title="cells not reported (0/0/0)",
+                      showlegend=False)
     st.plotly_chart(layout(fig, 380), use_container_width=True)
+    st.caption("Gaps in the bars are weeks PBS did not publish an Excel workbook (e.g. Aug–Sep 2025).")
 
     comp = q("SELECT * FROM main.week_completeness WHERE NOT is_complete ORDER BY week_end")
     st.markdown("**Weeks with missing cities or items**")
