@@ -1,5 +1,6 @@
 # pk-price-pipeline
 
+[![Live demo](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://pk-price-pipeline-hxcqcmgr9uclyh7pcakkjh.streamlit.app/)
 [![tests](https://github.com/tayyabrasheed1/pk-price-pipeline/actions/workflows/tests.yml/badge.svg)](https://github.com/tayyabrasheed1/pk-price-pipeline/actions/workflows/tests.yml)
 [![weekly pipeline](https://github.com/tayyabrasheed1/pk-price-pipeline/actions/workflows/weekly-pipeline.yml/badge.svg)](https://github.com/tayyabrasheed1/pk-price-pipeline/actions/workflows/weekly-pipeline.yml)
 
@@ -8,6 +9,8 @@ Every week the Pakistan Bureau of Statistics (PBS) publishes the Sensitive Price
 workbook, and every working day the State Bank of Pakistan (SBP) publishes customer exchange rates as a PDF.
 This project downloads both politely, parses them into tidy tables, quarantines anything suspicious instead of
 silently dropping it, loads everything into DuckDB/Parquet, models it with dbt and serves a Streamlit dashboard.
+
+**Live dashboard:** https://pk-price-pipeline-hxcqcmgr9uclyh7pcakkjh.streamlit.app/
 
 ![Pipeline overview](docs/img/pipeline.png)
 

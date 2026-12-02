@@ -145,7 +145,7 @@ def sidebar() -> None:
         age = (pd.Timestamp(date.today()) - wk).days
         st.metric("Latest price week", f"{wk:%d %b %Y}", f"{age} days ago", delta_color="off", delta_arrow="off",
                   border=True)
-        st.link_button("View the code on GitHub", REPO_URL, use_container_width=True)
+        st.markdown(f"**[View the code on GitHub →]({REPO_URL})**")
 
 
 # --------------------------------------------------------------------------- pages
