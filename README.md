@@ -172,6 +172,8 @@ raw/                         lake/
                              └── gold/    dim_city · dim_item · mart_weekly_prices_fx
 ```
 
+<img src="docs/img/adls-lake-gold.png" alt="Azure Storage browser: lake / gold container with the dim_city, dim_item and mart_weekly_prices_fx Delta tables" width="520">
+
 **Infrastructure as code.** [cloud/infra/main.bicep](cloud/infra/main.bicep) creates the storage account,
 a Premium Databricks workspace and a managed identity. [databricks.yml](databricks.yml) is a Databricks
 Asset Bundle: it builds the `pkprices` wheel and deploys the three-task job.
