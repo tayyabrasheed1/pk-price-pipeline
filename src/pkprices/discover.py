@@ -121,6 +121,43 @@ def sbp_fx_index(http: httpx.Client) -> dict[date, str]:
     raise dl.DownloadError(f"SBP index: HTTP {resp.status_code}")
 
 
+SBP_DOC_BASE = "https://www.sbp.org.pk/assets/document/weighted-average-customer-exchange-rates-"
+
+
+def sbp_candidate_names(d: date) -> list[str]:
+    """File names SBP has used for this sheet since 2025, most recent convention first."""
+    full, abbr = d.strftime("%B"), d.strftime("%b")
+    stems = [f"{d:%d}-{full}-{d:%Y}", f"{d:%d}-{full.lower()}-{d:%Y}",
+             f"{d:%d}-{abbr}-{d:%y}", f"{d:%d}-{abbr}-{d:%Y}"]
+    return [f"{SBP_DOC_BASE.rsplit('/', 1)[1]}{s}.pdf" for s in stems]
+
+
+def sbp_local_file(d: date, fx_dir=None):
+    """An already-downloaded FX PDF for date d, whatever naming variant it used."""
+    fx_dir = fx_dir or dl.SBP_DIR
+    if not fx_dir.exists():
+        return None
+    wanted = {n.lower() for n in sbp_candidate_names(d)}
+    return next((p for p in fx_dir.glob("*.pdf") if p.name.lower() in wanted), None)
+
+
+def probe_sbp_for_week(http: httpx.Client, week_end: date, max_days_back: int = 4):
+    """Fallback when the SBP index is unavailable: try the known naming variants for the
+    week_end and the previous few working days. At most 4 requests per day tried."""
+    for k in range(max_days_back + 1):
+        d = week_end - timedelta(days=k)
+        if d.weekday() >= 5:  # SBP publishes on working days only
+            continue
+        if local := sbp_local_file(d):
+            return local
+        for name in sbp_candidate_names(d):
+            try:
+                return dl.fetch(SBP_DOC_BASE.rsplit("/", 1)[0] + "/" + name, dl.SBP_DIR, http)
+            except (dl.DownloadError, httpx.HTTPError):
+                continue
+    return None
+
+
 def closest_on_or_before(index: dict[date, str], target: date, max_days: int = 7) -> date | None:
     for k in range(max_days + 1):
         d = target - timedelta(days=k)
@@ -153,8 +190,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  ({min(pbs)} .. {max(pbs)})")
             non_thu = [d for d in pbs if d.weekday() != 3]
             print(f"  weeks not ending on Thursday: {', '.join(map(str, non_thu)) or 'none'}")
-        sbp = sbp_fx_index(http)
-        print(f"SBP FX PDFs listed: {len(sbp)}  ({min(sbp)} .. {max(sbp)})")
+        try:
+            sbp = sbp_fx_index(http)
+            print(f"SBP FX PDFs listed: {len(sbp)}  ({min(sbp)} .. {max(sbp)})")
+        except (dl.DownloadError, httpx.HTTPError) as e:
+            sbp = {}
+            print(f"SBP index unavailable ({e}); falling back to known file-name patterns")
 
         if not args.download:
             return 0
@@ -169,6 +210,10 @@ def main(argv: list[str] | None = None) -> int:
         # one FX file per price week: the week_end or the closest earlier day
         fx_missing = []
         for wk in pbs:
+            if not sbp:
+                if probe_sbp_for_week(http, wk) is None:
+                    fx_missing.append(wk)
+                continue
             d = closest_on_or_before(sbp, wk)
             if d is None:
                 fx_missing.append(wk)

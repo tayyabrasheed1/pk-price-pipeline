@@ -1,0 +1,5 @@
+# Dashboard-only dependencies (used by Streamlit Community Cloud)
+streamlit>=1.40
+plotly>=5.20
+duckdb>=1.1
+pandas>=2.2

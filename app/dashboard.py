@@ -1,4 +1,9 @@
-"""Streamlit dashboard over the dbt marts in data/prices.duckdb (read-only).
+"""Streamlit dashboard over the dbt marts.
+
+Data source, in order of preference:
+  1. data/prices.duckdb (read-only), when the pipeline has been run locally;
+  2. data/published/<schema>__<table>.parquet, the committed snapshot refreshed weekly by
+     GitHub Actions; used on Streamlit Community Cloud.
 
 Run:  streamlit run app/dashboard.py
 """
@@ -12,7 +17,9 @@ import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
 
-DB = Path(__file__).resolve().parents[1] / "data" / "prices.duckdb"
+DATA = Path(__file__).resolve().parents[1] / "data"
+DB = DATA / "prices.duckdb"
+PUBLISHED = DATA / "published"
 
 # One colour-blind-safe palette (validated categorical slots + blue<->red diverging)
 BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"
@@ -23,10 +30,27 @@ STATUS_COLORS = {"ok": "#0ca30c", "not_reported": "#8a8984"}
 st.set_page_config(page_title="Pakistan Price Pipeline", layout="wide")
 
 
+@st.cache_resource
+def published_db() -> duckdb.DuckDBPyConnection:
+    """In-memory DuckDB with the same schemas/tables as the pipeline DB, as views over Parquet."""
+    con = duckdb.connect(":memory:")
+    for f in sorted(PUBLISHED.glob("*__*.parquet")):
+        schema, table = f.stem.split("__", 1)
+        con.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
+        con.execute(f"CREATE VIEW {schema}.{table} AS SELECT * FROM read_parquet('{f.as_posix()}')")
+    return con
+
+
 @st.cache_data(ttl=600)
 def q(sql: str) -> pd.DataFrame:
-    with duckdb.connect(str(DB), read_only=True) as con:
-        return con.execute(sql).df()
+    if DB.exists():
+        with duckdb.connect(str(DB), read_only=True) as con:
+            return con.execute(sql).df()
+    cur = published_db().cursor()  # one cursor per query: safe across Streamlit sessions
+    try:
+        return cur.execute(sql).df()
+    finally:
+        cur.close()
 
 
 def layout(fig: go.Figure, height: int = 420) -> go.Figure:
@@ -256,8 +280,8 @@ def page_health() -> None:
 
 
 def main() -> None:
-    if not DB.exists():
-        st.error(f"Database not found at {DB}. Run the pipeline first (see README).")
+    if not DB.exists() and not any(PUBLISHED.glob("*__*.parquet")):
+        st.error(f"No data found: neither {DB.name} nor data/published/. Run the pipeline first (see README).")
         st.stop()
     nav = st.navigation([
         st.Page(page_overview, title="Overview", default=True),

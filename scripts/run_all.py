@@ -1,4 +1,4 @@
-"""Run the whole pipeline: discover + download -> parse/load -> dbt build.
+"""Run the whole pipeline: discover + download -> parse/load -> dbt build -> publish.
 
     python scripts/run_all.py            # full run (polite downloads, cached)
     python scripts/run_all.py --offline  # skip downloads, use what is in data/raw/
@@ -31,6 +31,7 @@ def main() -> None:
     step("parse + load", [py, "-m", "pkprices.load"])
     dbt = shutil.which("dbt", path=str(Path(py).parent)) or "dbt"
     step("dbt build", [dbt, "build", "--profiles-dir", "."], cwd=ROOT / "dbt_project")
+    step("publish dashboard snapshot", [py, "-m", "pkprices.publish"])
     print("\nDone. Open the dashboard with:  streamlit run app/dashboard.py")
 
 

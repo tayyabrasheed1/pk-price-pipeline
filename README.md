@@ -1,5 +1,8 @@
 # pk-price-pipeline
 
+[![tests](https://github.com/tayyabrasheed1/pk-price-pipeline/actions/workflows/tests.yml/badge.svg)](https://github.com/tayyabrasheed1/pk-price-pipeline/actions/workflows/tests.yml)
+[![weekly pipeline](https://github.com/tayyabrasheed1/pk-price-pipeline/actions/workflows/weekly-pipeline.yml/badge.svg)](https://github.com/tayyabrasheed1/pk-price-pipeline/actions/workflows/weekly-pipeline.yml)
+
 **Weekly prices of 51 essential items in 17 Pakistani cities, cleaned, validated and joined to the rupee exchange rate.**
 Every week the Pakistan Bureau of Statistics (PBS) publishes the Sensitive Price Indicator (SPI) as an Excel
 workbook, and every working day the State Bank of Pakistan (SBP) publishes customer exchange rates as a PDF.
@@ -26,6 +29,19 @@ python -m venv .venv && .venv/Scripts/pip install -e ".[dev]"   # 1. install  (L
 
 `make install`, `make pipeline`, `make dashboard` and `make test` do the same on systems with `make`.
 `scripts/run_all.py --offline` re-runs load + dbt without touching the network.
+
+## Automation
+
+A scheduled GitHub Actions workflow ([weekly-pipeline.yml](.github/workflows/weekly-pipeline.yml)) runs every
+Saturday at 06:00 UTC, after PBS publishes the week's SPI:
+
+1. restores `data/raw/` and the DuckDB file from the Actions cache, so nothing is downloaded twice;
+2. runs `scripts/run_all.py`: discover → download new files → parse/validate/load → `dbt build` → publish;
+3. runs the test suite;
+4. commits the refreshed dashboard snapshot (`data/published/*.parquet`, ~170 KB) if anything changed.
+
+The dashboard reads that committed snapshot when no local database exists, so the hosted copy on Streamlit
+Community Cloud redeploys with fresh data after every weekly commit.
 
 ## Architecture
 
@@ -54,7 +70,7 @@ More detail per layer: [docs/architecture.md](docs/architecture.md).
 | Cells not reported (0/0/0 → NULL) | 181 (0.35 %) |
 | FX rows | 600 (10 currencies × 60 price weeks) |
 | dbt | 7 models + 1 seed, 24 data tests: `PASS=32 ERROR=0` |
-| pytest | 24 tests, fixtures only, no network |
+| pytest | 27 tests, fixtures only, no network |
 
 ## Things that broke (and what we did)
 
@@ -105,7 +121,8 @@ This makes sense once older PDF weeks and monthly CPI are added. It is not neede
 - When Cloudflare blocks the SBP index, the cached index is used, so newly published FX days only appear
   after the cache is refreshed.
 - The dashboard shows correlation between prices and the rupee, not causation.
-- Not yet scheduled; runs are manual.
+- The weekly schedule depends on GitHub Actions; if SBP blocks GitHub's servers, FX files are found by trying
+  SBP's known file-name patterns, which may miss a new naming convention.
 
 ## Layout
 
@@ -115,5 +132,5 @@ tests/                pytest + fixtures (real PBS workbook and SBP PDF)
 dbt_project/          dbt-duckdb project (profiles.yml inside)
 app/dashboard.py      Streamlit dashboard
 scripts/run_all.py    one-command pipeline
-data/                 raw/ (git-ignored), manifest.csv, prices.duckdb (git-ignored), parquet/
+data/                 raw/ + prices.duckdb + parquet/ (git-ignored), manifest.csv, published/ (dashboard snapshot)
 ```

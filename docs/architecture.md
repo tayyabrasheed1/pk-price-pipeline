@@ -43,4 +43,6 @@ flowchart LR
 | Validate | inside the parsers | Each row gets a `status`: `ok`, `not_reported` (0/0/0 → NULL prices) or `quarantine:<reason>`. Nothing is dropped. |
 | Load | `src/pkprices/load.py` | Idempotent per source file and primary key. One bad file is logged in `file_errors` and the run continues. Writes `pipeline_runs`, `week_completeness`, `file_manifest`, and Parquet copies of every table. |
 | Model | `dbt_project/` | `stg_*` views (cast/trim), `dim_city` (with province seed), `dim_item`, `fct_city_price`, `mart_weekly_prices_fx`, `mart_pipeline_health`; 24 data tests including a unique key, relationships and a min ≤ avg ≤ max singular test. Models live in schema `analytics`, raw tables in `main`. |
-| Serve | `app/dashboard.py` | Read-only DuckDB connection, 4 pages, chart titles computed from the data. |
+| Publish | `src/pkprices/publish.py` | Exports the 9 tables the dashboard reads to `data/published/*.parquet` (~170 KB, committed), so the dashboard runs without the raw files or the database. |
+| Schedule | `.github/workflows/weekly-pipeline.yml` | Saturday 06:00 UTC: restore raw files + DB from the Actions cache, run the full pipeline and tests, commit the refreshed snapshot. |
+| Serve | `app/dashboard.py` | Reads the local DuckDB (read-only) or, when absent, the published Parquet snapshot; 4 pages, chart titles computed from the data. |
